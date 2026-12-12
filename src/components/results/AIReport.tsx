@@ -72,7 +72,7 @@ export function AIReport({ report, isLoading }: AIReportProps) {
       </div>
 
       <div className="p-6 space-y-6">
-        <div className="bg-[#0a1a0a] rounded-xl p-5 border border-green-900/30 shadow-inner overflow-y-auto max-h-[350px]">
+        <div className="bg-[#0a1a0a] rounded-xl p-5 border border-green-900/30 shadow-inner overflow-y-auto max-h-[520px]">
           <pre className="text-green-400/90 font-mono text-sm leading-relaxed whitespace-pre-wrap">
             {report.ai_advice}
           </pre>

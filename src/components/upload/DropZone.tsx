@@ -10,9 +10,10 @@ import { cn } from "../../lib/utils";
 interface DropZoneProps {
   onUploadComplete: (jobId: string) => void;
   onError: (error: string) => void;
+  onLoadDemo?: () => void;
 }
 
-export function DropZone({ onUploadComplete, onError }: DropZoneProps) {
+export function DropZone({ onUploadComplete, onError, onLoadDemo }: DropZoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -176,6 +177,19 @@ export function DropZone({ onUploadComplete, onError }: DropZoneProps) {
             Rear Door
           </Button>
         </div>
+
+        {onLoadDemo && (
+          <div className="pt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onLoadDemo}
+              className="text-xs text-indigo-400 border-indigo-900/60 bg-indigo-950/20 hover:bg-indigo-950/50 hover:text-indigo-300 transition-colors shadow-sm"
+            >
+              Explore Stellantis Demo Sample (Interactive 3D)
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

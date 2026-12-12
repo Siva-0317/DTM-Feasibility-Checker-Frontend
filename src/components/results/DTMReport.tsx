@@ -1,22 +1,41 @@
+"use client";
+
 import { DTMReport as DTMReportType } from "../../lib/types";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { RuleCard } from "./RuleCard";
-import { Loader2, BrainCircuit, CheckCircle2 } from "lucide-react";
+import { Loader2, BrainCircuit, CheckCircle2, ShieldAlert } from "lucide-react";
 import { cn, getStatusColor } from "../../lib/utils";
 
 interface DTMReportProps {
   report: DTMReportType;
-  onFocusDefect: (coords: [number, number, number][]) => void;
+  selectedRuleId?: string | null;
+  onSelectRule?: (ruleId: string, coords?: [number, number, number][]) => void;
+  onFocusDefect?: (coords: [number, number, number][]) => void;
   onRequestAI: () => void;
   isLoadingAI: boolean;
 }
 
-export function DTMReport({ report, onFocusDefect, onRequestAI, isLoadingAI }: DTMReportProps) {
+export function DTMReport({ 
+  report, 
+  selectedRuleId, 
+  onSelectRule, 
+  onFocusDefect, 
+  onRequestAI, 
+  isLoadingAI 
+}: DTMReportProps) {
   const isPass = report.overall_status === "PASS";
   const rules = report.rules || [];
   const failedRules = rules.filter(r => r.status === "FAIL" || r.status === "WARN");
+
+  const handleCardSelect = (ruleId: string, coords?: [number, number, number][]) => {
+    if (onSelectRule) {
+      onSelectRule(ruleId, coords);
+    } else if (coords && coords.length > 0 && onFocusDefect) {
+      onFocusDefect(coords);
+    }
+  };
 
   return (
     <div className="flex flex-col bg-[#0d0d14] rounded-xl border border-zinc-800 shadow-xl overflow-hidden animate-in fade-in duration-500">
@@ -68,7 +87,8 @@ export function DTMReport({ report, onFocusDefect, onRequestAI, isLoadingAI }: D
                   key={rule.rule_id} 
                   rule={rule} 
                   index={idx}
-                  onFocusDefect={onFocusDefect} 
+                  isSelected={String(selectedRuleId) === String(rule.rule_id)}
+                  onSelectRule={handleCardSelect} 
                 />
               ))}
             </div>
@@ -90,7 +110,8 @@ export function DTMReport({ report, onFocusDefect, onRequestAI, isLoadingAI }: D
                     key={rule.rule_id} 
                     rule={rule} 
                     index={idx}
-                    onFocusDefect={onFocusDefect} 
+                    isSelected={String(selectedRuleId) === String(rule.rule_id)}
+                    onSelectRule={handleCardSelect} 
                   />
                 ))}
               </div>

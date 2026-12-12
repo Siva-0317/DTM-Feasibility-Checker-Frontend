@@ -1,5 +1,17 @@
 export type JobStatus = "PENDING" | "PROCESSING" | "COMPLETE" | "FAILED";
 
+export interface InspectionPoint {
+  feature_name: string;
+  zone: string;
+  location: [number, number, number];
+  normal?: [number, number, number];
+  measured_value?: number;
+  threshold?: number;
+  unit: string;
+  status: "PASS" | "FAIL" | "WARN";
+  label: string;
+}
+
 export interface DTMRuleResult {
   rule_id: string;
   rule_name: string;
@@ -8,6 +20,7 @@ export interface DTMRuleResult {
   threshold: number;
   unit: string;
   defect_coordinates: [number, number, number][];
+  inspection_points?: InspectionPoint[];
   severity: string;
   description: string;
 }

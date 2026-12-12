@@ -14,43 +14,153 @@ import { Badge } from "@/components/ui/badge";
 import { Hexagon, Layers, Cpu, Box, Menu } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ErrorAlert } from "@/components/ui/ErrorAlert";
-import { Button } from "@/components/ui/button";
 import {
   Drawer,
   DrawerContent,
   DrawerTrigger,
 } from "@/components/ui/drawer";
 
+import { Job } from "@/lib/types";
+
 // Lazy load the CAD viewer to prevent SSR issues with Three.js
 const CADViewer = dynamic(() => import("@/components/viewer/CADViewer").then(mod => mod.CADViewer), { ssr: false });
 
+const DEMO_JOB: Job = {
+  id: "demo-stellantis-front-door",
+  filename: "stellantis_front_door_assembly.stp",
+  door_type: "front",
+  status: "COMPLETE",
+  created_at: new Date().toISOString(),
+  updated_at: new Date().toISOString(),
+  result: {
+    dtm_report: {
+      job_id: "demo-stellantis-front-door",
+      door_type: "front",
+      overall_status: "FAIL",
+      pass_count: 4,
+      fail_count: 2,
+      timestamp: new Date().toISOString(),
+      rules: [
+        {
+          rule_id: "1",
+          rule_name: "Hemming Flange Perimeter Clearance",
+          status: "PASS",
+          measured_value: 1.8,
+          threshold: 2.0,
+          unit: "mm",
+          severity: "LOW",
+          description: "Flange hem gap conforms to Stellantis BIW standard STD-048 (<= 2.0mm).",
+          defect_coordinates: [[-350, -220, 15]],
+        },
+        {
+          rule_id: "2",
+          rule_name: "Drain Hole Diameter & Clearance",
+          status: "FAIL",
+          measured_value: 6.5,
+          threshold: 6.0,
+          unit: "mm",
+          severity: "HIGH",
+          description: "Drain hole diameter exceeds maximum tolerance of 6.0mm. Water drainage seal integrity at risk.",
+          defect_coordinates: [[-150, -380, 10], [150, -380, 10]],
+        },
+        {
+          rule_id: "3",
+          rule_name: "Corner Fillet Minimum Radius",
+          status: "FAIL",
+          measured_value: 2.1,
+          threshold: 2.5,
+          unit: "mm",
+          severity: "MEDIUM",
+          description: "Corner radius is below the minimum 2.5mm requirement. Risk of sheet metal tearing during stamping.",
+          defect_coordinates: [[320, 260, 15]],
+        },
+        {
+          rule_id: "4",
+          rule_name: "Hinge Line Alignment",
+          status: "PASS",
+          measured_value: 1.0,
+          threshold: 1.2,
+          unit: "mm",
+          severity: "LOW",
+          description: "Front pillar hinge line flushness meets strict Stellantis hinge tolerance.",
+          defect_coordinates: [[-520, 140, 25]],
+        },
+        {
+          rule_id: "5",
+          rule_name: "Window Guide Channel Clearance",
+          status: "PASS",
+          measured_value: 3.2,
+          threshold: 3.0,
+          unit: "mm",
+          severity: "LOW",
+          description: "Sash channel guide clearance ensures smooth window regulator operation.",
+          defect_coordinates: [[220, 320, 10]],
+        },
+        {
+          rule_id: "6",
+          rule_name: "Waistline Seal Clearance",
+          status: "WARN",
+          measured_value: 4.9,
+          threshold: 5.0,
+          unit: "mm",
+          severity: "LOW",
+          description: "Waistline seal clearance is within 2% of the threshold limit. Recommended to adjust tooling.",
+          defect_coordinates: [[0, 60, 20]],
+        },
+      ],
+    },
+  },
+};
+
 export default function Home() {
   const [jobId, setJobId] = useState<string | null>(null);
+  const [isDemo, setIsDemo] = useState(false);
   const [aiReport, setAiReport] = useState<RemediationReport | null>(null);
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const [focusTarget, setFocusTarget] = useState<[number, number, number] | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const { job, isPolling, error: pollError } = useJobPolling(jobId);
-  const { defectCoordinates, setDefects, clearViewer } = useCADViewer();
+  const { job: polledJob, isPolling, error: pollError } = useJobPolling(isDemo ? null : jobId);
+  const activeJob = isDemo ? DEMO_JOB : polledJob;
 
-  const isStateEmpty = !jobId;
-  const isStateProcessing = jobId && (!job || job.status === "PENDING" || job.status === "PROCESSING" || isPolling);
-  const isStateComplete = job?.status === "COMPLETE";
+  const { 
+    features, 
+    setDefects, 
+    clearViewer, 
+    selectedRuleId, 
+    setSelectedRuleId, 
+    filterMode, 
+    setFilterMode 
+  } = useCADViewer();
+
+  const isStateEmpty = !jobId && !isDemo;
+  const isStateProcessing = !isDemo && jobId && (!activeJob || activeJob.status === "PENDING" || activeJob.status === "PROCESSING" || isPolling);
+  const isStateComplete = activeJob?.status === "COMPLETE";
 
   useEffect(() => {
-    if (job?.result?.dtm_report) {
-      setDefects(job.result.dtm_report.rules);
+    if (activeJob?.result?.dtm_report) {
+      setDefects(activeJob.result.dtm_report.rules);
     } else {
       clearViewer();
     }
-  }, [job?.result, setDefects, clearViewer]);
+  }, [activeJob?.result, setDefects, clearViewer]);
 
   const handleUploadComplete = (newJobId: string) => {
+    setIsDemo(false);
     setJobId(newJobId);
     setErrorMsg(null);
     setAiReport(null);
     setFocusTarget(null);
+    setSelectedRuleId(null);
+  };
+
+  const handleLoadDemo = () => {
+    setIsDemo(true);
+    setJobId("demo-stellantis-front-door");
+    setErrorMsg(null);
+    setAiReport(null);
+    setFocusTarget(null);
+    setSelectedRuleId(null);
   };
 
   const handleFocusDefect = (coords: [number, number, number][]) => {
@@ -59,14 +169,68 @@ export default function Home() {
     }
   };
 
+  const handleSelectRule = (ruleId: string, coords?: [number, number, number][]) => {
+    const ruleIdStr = String(ruleId);
+    setSelectedRuleId(ruleIdStr);
+    const targetFeature =
+      features.find((f) => String(f.ruleId) === ruleIdStr && f.isDefect) ||
+      features.find((f) => String(f.ruleId) === ruleIdStr);
+    if (targetFeature) {
+      setFocusTarget(targetFeature.position);
+    } else if (coords && coords.length > 0) {
+      setFocusTarget(coords[0]);
+    }
+  };
+
+  const handleViewerSelectRule = (ruleId: string | null) => {
+    if (ruleId == null) {
+      setSelectedRuleId(null);
+      return;
+    }
+    setSelectedRuleId(String(ruleId));
+  };
+
   const handleRequestAI = async () => {
     if (!jobId) return;
     setIsGeneratingAI(true);
+    if (isDemo) {
+      setTimeout(() => {
+        setAiReport({
+          job_id: "demo-stellantis-front-door",
+          ai_advice: `STELLANTIS BIW FEASIBILITY & REMEDIATION REPORT
+Target Component: Front Door Inner/Outer Assembly (Stellantis STD-048)
+
+CRITICAL DEFECT REMEDIATION:
+
+1. Rule 2: Drain Hole Diameter & Clearance (Measured: 6.50mm | Limit: 6.00mm)
+   - Recommendation: Recalibrate the lower door sill stamping die punch pin diameter from 6.5mm to 5.8mm.
+   - Engineering Context: Excessive drain hole diameter compromises the secondary EPDM rubber seal bead compression and risks water ingress into the lower hem pocket.
+   - Priority: HIGH
+
+2. Rule 3: Corner Fillet Minimum Radius (Measured: 2.10mm | Limit: 2.50mm)
+   - Recommendation: Increase transition fillet radius in upper A-pillar / sash junction from R2.1mm to R2.8mm in the CAD surface model.
+   - Engineering Context: Tight corner radii below 2.5mm result in localized strain hardening and micro-tearing during the 800-ton draw die cycle.
+   - Priority: MEDIUM
+
+3. Rule 6: Waistline Clearance (Measured: 4.90mm | Limit: 5.00mm)
+   - Recommendation: Adjust beltline glass run channel clearance +0.3mm to ensure thermal expansion compensation.
+   - Priority: LOW`,
+          failed_rules_summary: [
+            { rule: "Rule 2: Drain Holes", fix_priority: "HIGH" },
+            { rule: "Rule 3: Corner Fillet", fix_priority: "MEDIUM" },
+            { rule: "Rule 6: Waistline Clearance", fix_priority: "LOW" },
+          ],
+          generated_at: new Date().toISOString(),
+        });
+        setIsGeneratingAI(false);
+      }, 1500);
+      return;
+    }
+
     try {
       const report = await getRemediationReport(jobId);
       setAiReport(report);
     } catch (err: any) {
-      // FastAPI returns errors in { detail: "string" } format
       const detail = err.response?.data?.detail;
       setErrorMsg(detail || err?.message || "Failed to generate AI report");
     } finally {
@@ -76,7 +240,10 @@ export default function Home() {
 
   const resetState = () => {
     setJobId(null);
+    setIsDemo(false);
     setErrorMsg(null);
+    setSelectedRuleId(null);
+    setFocusTarget(null);
   };
 
   return (
@@ -113,7 +280,11 @@ export default function Home() {
               transition={{ duration: 0.4 }}
               className="flex-1 flex flex-col items-center justify-center mt-6 lg:-mt-10"
             >
-              <DropZone onUploadComplete={handleUploadComplete} onError={setErrorMsg} />
+              <DropZone 
+                onUploadComplete={handleUploadComplete} 
+                onError={setErrorMsg} 
+                onLoadDemo={handleLoadDemo}
+              />
               
               {errorMsg && (
                 <div className="mt-8">
@@ -141,7 +312,7 @@ export default function Home() {
               className="flex flex-col gap-8 w-full"
             >
               <UploadProgress 
-                filename={job?.filename || "Loading..."}
+                filename={activeJob?.filename || "Loading..."}
                 isUploading={false}
                 isProcessing={true}
                 progress={100} 
@@ -164,7 +335,7 @@ export default function Home() {
           )}
 
           {/* STATE 3 - Complete */}
-          {isStateComplete && job?.result?.dtm_report && (
+          {isStateComplete && activeJob?.result?.dtm_report && (
             <motion.div 
               key="complete"
               initial={{ opacity: 0, y: 20 }}
@@ -173,11 +344,15 @@ export default function Home() {
               transition={{ duration: 0.7 }}
               className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-6 lg:gap-8 w-full"
             >
-              <div className="md:col-span-1 lg:col-span-7 lg:sticky lg:top-10 h-[50vh] md:h-[600px] lg:h-[750px] z-10 flex flex-col relative">
+              <div className="md:col-span-1 lg:col-span-7 lg:sticky lg:top-10 h-[55vh] md:h-[650px] lg:h-[780px] z-10 flex flex-col relative">
                 <CADViewer 
-                  glbUrl={jobId ? getMeshUrl(jobId) : null} 
-                  defects={defectCoordinates}
+                  glbUrl={jobId && !isDemo ? getMeshUrl(jobId) : null} 
+                  rules={activeJob.result.dtm_report.rules}
                   focusTarget={focusTarget}
+                  selectedRuleId={selectedRuleId}
+                  onSelectRule={handleViewerSelectRule}
+                  filterMode={filterMode}
+                  onFilterModeChange={setFilterMode}
                   onModelLoaded={() => {}}
                 />
                 
@@ -193,7 +368,9 @@ export default function Home() {
                     <DrawerContent className="h-[85vh] bg-[#0d0d14] border-zinc-800 flex flex-col p-0">
                       <div className="flex-1 overflow-y-auto px-4 pb-10 mt-6">
                         <DTMReport 
-                          report={job.result.dtm_report} 
+                          report={activeJob.result.dtm_report} 
+                          selectedRuleId={selectedRuleId}
+                          onSelectRule={handleSelectRule}
                           onFocusDefect={handleFocusDefect} 
                           onRequestAI={handleRequestAI}
                           isLoadingAI={isGeneratingAI}
@@ -209,7 +386,9 @@ export default function Home() {
               
               <div className="hidden md:flex md:col-span-1 lg:col-span-5 flex-col pb-20">
                 <DTMReport 
-                  report={job.result.dtm_report} 
+                  report={activeJob.result.dtm_report} 
+                  selectedRuleId={selectedRuleId}
+                  onSelectRule={handleSelectRule}
                   onFocusDefect={handleFocusDefect} 
                   onRequestAI={handleRequestAI}
                   isLoadingAI={isGeneratingAI}
@@ -223,7 +402,7 @@ export default function Home() {
           )}
 
           {/* Error State */}
-          {(pollError || job?.status === "FAILED") && !isStateEmpty && (
+          {(pollError || activeJob?.status === "FAILED") && !isStateEmpty && (
             <motion.div 
               key="error"
               initial={{ opacity: 0, scale: 0.95 }}
